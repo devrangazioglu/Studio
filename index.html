@@ -60,17 +60,17 @@ label.btn input[type=file]{position:absolute;opacity:0;width:1px}
   <div class="panel">
     <div class="row">
       <span class="lbl">Tempo</span>
-      <span class="num"><button id="bpmDn" aria-label="Tempoyu düşür">−</button><input id="bpm" type="number" min="40" max="220" inputmode="numeric"><button id="bpmUp" aria-label="Tempoyu artır">+</button></span>
+      <span class="num"><button id="bpmDn" aria-label="Tempoyu düşür">−</button><input id="bpm" type="number" min="40" max="220" step="0.1" inputmode="decimal"><button id="bpmUp" aria-label="Tempoyu artır">+</button></span>
       <button class="btn" id="tap">Tempoya tıkla</button>
       <span class="seg" data-k="bpb"><button data-v="4">4/4</button><button data-v="3">3/4</button></span>
-      <label class="chk"><input type="checkbox" id="click"> Kayıtta metronom</label>
+      <label class="chk"><input type="checkbox" id="click"> Metronomla kaydet</label>
     </div>
     <div class="row" style="margin-top:12px">
       <button class="btn rec" id="rec1">● İlk kaydı al</button>
       <label class="btn">Kayıt yükle<input type="file" id="file" accept="audio/*"></label>
       <button class="btn" id="reset">Baştan başla</button>
     </div>
-    <small style="display:block;margin-top:10px">Kulaklık tak, metronomu aç. Bir ölçü sayar, sonra söylemeye başla. Telefonda kaydettiğin bir ses kaydını da yükleyebilirsin: yükledikten sonra kaydın yanındaki ▶ ile çal ve her vuruşta "Tempoya tıkla"ya bas, şarkının ilk vuruşundan başlayarak.</small>
+    <small style="display:block;margin-top:10px">Metronom gerekmez: "İlk kaydı al"a bas ve kendi temponda serbestçe söyle. Bitince tempoyu ve ölçüleri kaydından kendisi bulur. Tempo tutmazsa 2. bölümdeki düğmelerle düzeltebilirsin. Telefonda kaydettiğin bir ses kaydını da yükleyebilirsin.</small>
   </div>
 </section>
 
@@ -92,6 +92,14 @@ label.btn input[type=file]{position:absolute;opacity:0;width:1px}
       <span class="seg" data-k="hr"><button data-v="0.5">Yarım ölçü</button><button data-v="1">Her ölçü</button><button data-v="2">2 ölçüde bir</button></span>
       <span class="seg" data-k="solf"><button data-v="1">Do Re Mi</button><button data-v="0">C D E</button></span>
     </div>
+    <div class="row" style="margin-top:10px" id="gridRow">
+      <span class="lbl">Tempo</span><b id="bpmShow">–</b>
+      <button class="btn" id="half" title="Tempoyu yarıya indir">½ yavaş</button>
+      <button class="btn" id="dbl" title="Tempoyu iki katına çıkar">2× hızlı</button>
+      <span class="lbl">Ölçü başı</span>
+      <button class="btn" id="shL" aria-label="Ölçü başını bir vuruş geri al">◀ 1 vuruş</button>
+      <button class="btn" id="shR" aria-label="Ölçü başını bir vuruş ileri al">1 vuruş ▶</button>
+    </div>
     <div class="mute" id="keyInfo" style="margin-top:8px">Kayıt alınca bulunan ton ve akorlar burada çıkar. Beğenmediğin akoru kutusundan değiştir.</div>
     <div class="chords" id="chords"></div>
   </div>
@@ -112,7 +120,8 @@ label.btn input[type=file]{position:absolute;opacity:0;width:1px}
   <div class="layers">
     <div class="layer" data-l="piano"><h3><input type="checkbox" data-on="piano">Piyano</h3>
       <input type="range" min="0" max="1" step="0.01" data-vol="piano" aria-label="Piyano sesi">
-      <span class="seg" data-k="piano"><button data-v="ballad">Balad</button><button data-v="pop">Vuruşlu</button><button data-v="pad">Uzun akor</button></span></div>
+      <span class="seg" data-k="piano"><button data-v="block">Akor</button><button data-v="ballad">Arpej</button><button data-v="pop">Vuruşlu</button><button data-v="pad">Uzun</button></span>
+      <small>Gerçek kuyruklu piyano sesi.</small></div>
     <div class="layer" data-l="guitar"><h3><input type="checkbox" data-on="guitar">Gitar arpej</h3>
       <input type="range" min="0" max="1" step="0.01" data-vol="guitar" aria-label="Gitar sesi">
       <small>Akorları sekizliklerle teker teker çalar.</small></div>
@@ -163,6 +172,8 @@ label.btn input[type=file]{position:absolute;opacity:0;width:1px}
 #time{font:600 18px Inter,sans-serif;font-variant-numeric:tabular-nums;min-width:56px}
 #status{flex:1 1 180px;font-size:14px;color:var(--mute)}
 </style>
+<footer class="wrap mute" style="margin-top:26px;font-size:13px">Piyano sesleri: Salamander Grand Piano V3, Alexander Holm (CC BY 3.0).</footer>
+
 <div class="bar"><div class="wrap">
   <button class="btn main" id="play">▶ Çal</button>
   <button class="btn rec" id="rec2" disabled>● Üstüne söyle</button>
@@ -246,6 +257,28 @@ function harmonize(notes,key,segLen,nSeg){
   for(let i=back.length-1;i>=0;i--){j=back[i][j];path.unshift(j)}
   return path.map((j,i)=>({t0:i*segLen,t1:(i+1)*segLen,c:{root:C[j].root,q:C[j].q}}));
 }
+/* tempo ve ölçü başını notalardan bul (metronomsuz kayıt için) */
+function findGrid(notes,bpb){
+  const on=notes.filter(n=>n.e-n.s>=0.09);if(on.length<4)return null;
+  const w=on.map(n=>Math.min(1,(n.e-n.s)/0.4)+0.3);
+  let best=null;
+  for(let bpm=60;bpm<=160;bpm+=0.25){
+    const P=60/bpm;let C=0,S=0,W=0;
+    on.forEach((n,i)=>{const a=2*Math.PI*n.s/P;C+=w[i]*Math.cos(a);S+=w[i]*Math.sin(a);W+=w[i]});
+    const R=Math.hypot(C,S)/W,prior=Math.exp(-0.5*(Math.log2(bpm/95)/0.6)**2),sc=R*(0.6+0.4*prior);
+    if(!best||sc>best.sc)best={sc,bpm,P,ph:Math.atan2(S,C)/(2*Math.PI)*P};
+  }
+  const{P,ph}=best,f=on[0].s,b0=ph+Math.floor((f+0.08-ph)/P)*P;
+  let bj=0,bs=-1;
+  for(let j=0;j<bpb;j++){
+    const d0=b0+j*P,bar=P*bpb;let s=0;
+    on.forEach((n,i)=>{const x=((n.s-d0)%bar+bar)%bar;if(x<0.08||bar-x<0.08)s+=w[i]*(n.e-n.s)});
+    if(j===0)s*=1.15;
+    if(s>bs){bs=s;bj=j}
+  }
+  let start=b0+bj*P;while(start>f+0.08)start-=P*bpb;
+  return{bpm:Math.round(best.bpm*10)/10,start};
+}
 const rng=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 
 function genEvents(A,o){
@@ -258,7 +291,15 @@ function genEvents(A,o){
     const pcs=chordPcs(c),rh=pcs.map(pc=>place(pc,55)).sort((a,b)=>a-b),lh=place(c.root,36);
     const toEnd=sg.t1-t,toBar=(bpb-bp)*beat;
     if(o.on.piano){
-      if(o.piano==='pad'){if(chg){rh.forEach(m=>add('piano',t,m,toEnd,.5));add('piano',t,lh,toEnd,.6)}}
+      if(o.piano==='block'){
+        const hit=bp===0||chg||(bpb===4&&bp===2);
+        if(hit){
+          let nx=bpb===4&&bp<2?2-bp:bpb-bp;const d=Math.min(nx*beat,toEnd);
+          [...rh,rh[0]+12].forEach(m=>add('piano',t,m,d,bp===0?.6:.5));
+          add('piano',t,lh,d,.62);add('piano',t,lh+12,d,.5);
+        }
+      }
+      else if(o.piano==='pad'){if(chg){rh.forEach(m=>add('piano',t,m,toEnd,.5));add('piano',t,lh,toEnd,.6)}}
       else if(o.piano==='pop'){
         rh.forEach(m=>add('piano',t,m,beat*.85,bp===0?.6:.42));
         if(bp===0||chg)add('piano',t,lh,Math.min(toBar,toEnd),.6);
@@ -266,7 +307,10 @@ function genEvents(A,o){
         if(bp===0||chg)add('piano',t,lh,Math.min(2*beat,toEnd),.62);
         else if(bpb===4&&bp===2)add('piano',t,place((c.root+7)%12,36),Math.min(2*beat,toEnd),.5);
         const arp=[rh[0],rh[1],rh[2],rh[0]+12],pat=[0,1,2,3,2,1,2,1];
-        for(const h of[0,1])add('piano',t+h*beat/2,arp[pat[(bp*2+h)%8]],beat*1.4,h?.36:.44);
+        for(const h of[0,1]){
+          if(h===0&&(bp===0||chg))rh.forEach(m=>add('piano',t,m,Math.min(beat*2,toEnd),.5));
+          else add('piano',t+h*beat/2,arp[pat[(bp*2+h)%8]],beat*1.4,h?.36:.44);
+        }
       }
     }
     if(o.on.guitar){
@@ -348,10 +392,27 @@ function click(c,dest,t,acc,v){
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*.45,t+.001);g.gain.exponentialRampToValueAtTime(.001,t+.05);
   o.connect(g);g.connect(dest);o.start(t);o.stop(t+.06);
 }
+/* gerçek piyano örnekleri */
+let PS=null;
+const PS_M=[33,36,39,42,45,48,51,54,57,60,63,66,69,72,75,78,81,84,87,90,93,96];
+async function loadPiano(ac,base){
+  if(PS)return PS;
+  try{
+    PS=await Promise.all(PS_M.map(async m=>{const r=await fetch(base+'p/'+m+'.mp3');if(!r.ok)throw 0;return{m,b:await ac.decodeAudioData(await r.arrayBuffer())}}));
+  }catch(e){PS=null}
+  return PS;
+}
+function pianoS(c,dest,t,m,d,v){
+  let s=PS[0];for(const x of PS)if(Math.abs(x.m-m)<Math.abs(s.m-m))s=x;
+  const src=c.createBufferSource(),g=c.createGain(),lp=c.createBiquadFilter(),rate=2**((m-s.m)/12);
+  src.buffer=s.b;src.playbackRate.value=rate;lp.type='lowpass';lp.frequency.value=1200+v*v*16000;
+  g.gain.setValueAtTime(Math.pow(v,1.3)*.75,t);g.gain.setTargetAtTime(0,t+Math.max(d,.05),.16);
+  src.connect(lp);lp.connect(g);g.connect(dest);src.start(t);src.stop(t+Math.min(d+1.2,s.b.duration/rate));
+}
 const PAN={piano:0,guitar:-.35,bass:0,solo:.3,mel:.1,click:0};
 function play1(c,bus,e,o){
   const d=bus[e.i];
-  if(e.i==='piano'||e.i==='mel')piano(c,d,e.t,e.m,e.d,e.v);
+  if(e.i==='piano'||e.i==='mel'){if(PS)pianoS(c,d,e.t,e.m,e.d,e.v);else piano(c,d,e.t,e.m,e.d,e.v)}
   else if(e.i==='guitar')pluck(c,d,e.t,e.m,e.d,e.v,.55);
   else if(e.i==='bass')pluck(c,d,e.t,e.m,e.d,e.v*1.4,.2);
   else if(e.i==='solo'){if(o.soloInst==='synth')lead(c,d,e.t,e.m,e.d,e.v);else pluck(c,d,e.t,e.m,e.d,e.v,.85)}
@@ -387,11 +448,11 @@ function wav(buf){
 const $=id=>document.getElementById(id);
 const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const SOLF=['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
-const st={bpm:90,bpb:'4',click:true,key:'auto',hr:'1',piano:'ballad',solf:'1',soloInst:'guitar',soloWhere:'gaps',seed:7,lat:null,
+const st={bpm:90,bpb:'4',click:false,key:'auto',hr:'1',piano:'block',solf:'1',soloInst:'guitar',soloWhere:'gaps',seed:7,lat:null,
   on:{piano:true,guitar:true,bass:true,solo:false,mel:false,click:false},
   vol:{piano:.75,guitar:.7,bass:.8,solo:.6,mel:.55,click:.5}};
-try{const s=JSON.parse(localStorage.getItem('vokal-studyo')||'{}');Object.assign(st,s,{on:{...st.on,...s.on},vol:{...st.vol,...s.vol}})}catch(e){}
-const save=()=>{try{localStorage.setItem('vokal-studyo',JSON.stringify(st))}catch(e){}};
+try{const s=JSON.parse(localStorage.getItem('vokal-studyo2')||'{}');Object.assign(st,s,{on:{...st.on,...s.on},vol:{...st.vol,...s.vol}})}catch(e){}
+const save=()=>{try{localStorage.setItem('vokal-studyo2',JSON.stringify(st))}catch(e){}};
 const nm=pc=>(st.solf==='1'?SOLF:NAMES)[pcOf(pc)];
 const cName=c=>nm(c.root)+(c.q==='min'?'m':'');
 const kName=k=>nm(k.tonic)+(k.q==='min'?' minör':' majör');
@@ -407,10 +468,11 @@ function ensureCtx(){
     ctx=new(window.AudioContext||window.webkitAudioContext)();
     if(st.lat==null)st.lat=Math.max(0,Math.min(400,Math.round(((ctx.outputLatency||0)+(ctx.baseLatency||0))*1000+40)));
     $('lat').value=st.lat;$('latV').textContent=st.lat+' ms';
+    loadPiano(ctx,'').then(p=>{if(p){dirty=true;if(!play)say('Piyano sesleri yüklendi.')}});
   }
   if(ctx.state==='suspended')ctx.resume();
 }
-const latOf=tk=>tk.mic?(st.lat||0)/1000:0;
+const latOf=tk=>tk.mic&&!tk.free?(st.lat||0)/1000:0;
 
 /* --- analiz --- */
 async function analyze(tk){
@@ -418,6 +480,7 @@ async function analyze(tk){
   say('Kayıt analiz ediliyor…');await new Promise(r=>setTimeout(r,30));
   const sr2=16000,x=await resample(tk.buf,sr2),{mids,dt}=track(x,sr2);
   tk.raw=notesFrom(mids,dt);
+  if(tk.free||!tk.mic){const g=findGrid(tk.raw,+st.bpb);if(g){setBpm(g.bpm);tk.start=g.start;tk.grid=1;renderTakes()}}
   foundKey=findKey(tk.raw);
   reharm();
   say(tk.raw.length?(tk.raw.length+' nota bulundu. Akorları kontrol et, sonra ▶ Çal.'):'Kayıtta nota bulunamadı. Daha yakından ya da daha yüksek sesle dene.');
@@ -484,7 +547,7 @@ function changed(){
 }
 async function build(){
   if(!A){backing=null;return}
-  ensureCtx();say('Eşlik hazırlanıyor…');
+  ensureCtx();say('Eşlik hazırlanıyor…');await loadPiano(ctx,'');
   backing=await renderBacking(A,{...st,on:st.on,vol:st.vol},ctx.sampleRate);dirty=false;say('Eşlik hazır.');
 }
 
@@ -547,17 +610,17 @@ async function startRec(over){
   ensureCtx();if(!await getMic())return;
   if(over&&dirty&&A)await build();
   stopPlay();
-  const b=beatDur(),bpb=+st.bpb,T0=ctx.currentTime+.3,S0=T0+b*bpb;
+  const free=!over&&!st.click,b=beatDur(),bpb=+st.bpb,T0=ctx.currentTime+.3,S0=free?T0:T0+b*bpb;
   const sp=ctx.createScriptProcessor(4096,1,1),z=ctx.createGain();z.gain.value=0;
   micNode.connect(sp);sp.connect(z);z.connect(ctx.destination);
   const chunks=[];sp.onaudioprocess=e=>chunks.push({t:e.playbackTime,d:e.inputBuffer.getChannelData(0).slice()});
-  for(let i=0;i<bpb;i++)click(ctx,ctx.destination,T0+i*b,i===0?1:0,i===0?1:.7);
+  if(!free)for(let i=0;i<bpb;i++)click(ctx,ctx.destination,T0+i*b,i===0?1:0,i===0?1:.7);
   const hasBack=over&&(backing||takes.some(t=>!t.mute));
   if(hasBack)startPlay(S0);
   if(st.click&&!(hasBack&&backing&&st.on.click))clickLoop(S0);
-  rec={sp,z,chunks,S0,over,T0};
+  rec={sp,z,chunks,S0,over,T0,free};
   $('rec1').textContent='■ Bitir';$('rec2').textContent='■ Bitir';$('rec2').disabled=false;$('play').textContent='■ Bitir';
-  say('Bir ölçü sayıyorum, sonra söyle…');
+  say(free?'Kayıtta. Kendi temponda söyle, bitince "Bitir"e bas.':'Bir ölçü sayıyorum, sonra söyle…');
   const tick=()=>{if(!rec)return;const t=ctx.currentTime-rec.S0;$('time').textContent=(t<0?'-':'')+fmt(Math.abs(t));if(t>=0&&!rec.told){rec.told=1;say('Kayıtta ● Bitirince "Bitir"e bas.')}requestAnimationFrame(tick)};tick();
 }
 function stopRec(){
@@ -568,7 +631,7 @@ function stopRec(){
   if(!r.chunks.length){say('Kayıt boş kaldı.');updBtns();return}
   const total=r.chunks.reduce((a,c)=>a+c.d.length,0),buf=ctx.createBuffer(1,total,ctx.sampleRate),data=buf.getChannelData(0);
   let p=0;r.chunks.forEach(c=>{data.set(c.d,p);p+=c.d.length});
-  const tk={id:nid++,name:'Kayıt '+(takes.length+1),buf,start:r.S0-r.chunks[0].t,mic:true,vol:1,mute:false};
+  const tk={id:nid++,name:'Kayıt '+(takes.length+1),buf,start:r.S0-r.chunks[0].t,mic:true,free:r.free,vol:1,mute:false};
   takes.push(tk);renderTakes();updBtns();
   if(!r.over||!src)analyze(tk);else say(tk.name+' eklendi. ▶ Çal ile hepsini birlikte dinle.');
 }
@@ -597,7 +660,7 @@ function renderTakes(){
     '<button data-a="raw" aria-label="Bu kaydı tek başına çal">▶</button>'+
     '<button data-a="mute" class="'+(tk.mute?'':'on')+'">'+(tk.mute?'Kapalı':'Açık')+'</button>'+
     '<input type="range" min="0" max="1.5" step="0.01" value="'+tk.vol+'" data-a="vol" aria-label="Kayıt sesi">'+
-    (tk.mic?'':'<input type="number" step="0.01" min="0" value="'+tk.start.toFixed(2)+'" data-a="start" aria-label="İlk vuruş saniyesi" title="İlk vuruş (sn)">')+
+    (tk.mic?'':'<input type="number" step="0.01" value="'+tk.start.toFixed(2)+'" data-a="start" aria-label="İlk vuruş saniyesi" title="İlk vuruş (sn)">')+
     '<button data-a="src">'+(src===tk?'Akor kaynağı ✓':'Akorları buradan çıkar')+'</button>'+
     '<button data-a="del" aria-label="Kaydı sil">Sil</button></div>').join('');
   box.querySelectorAll('.take').forEach((el,i)=>{el.querySelector('b').textContent=takes[i].name});
@@ -615,11 +678,16 @@ $('takes').addEventListener('input',e=>{
   if(a==='vol')tk.vol=+e.target.value;
 });
 $('takes').addEventListener('change',e=>{
-  if(e.target.dataset.a!=='start')return;const tk=tkOf(e);tk.start=Math.max(0,+e.target.value||0);if(src===tk)reharm();
+  if(e.target.dataset.a!=='start')return;const tk=tkOf(e);tk.start=+e.target.value||0;if(src===tk)reharm();
 });
 
 /* --- tempo --- */
-const setBpm=v=>{st.bpm=Math.max(40,Math.min(220,Math.round(v)));$('bpm').value=st.bpm;save()};
+const setBpm=v=>{st.bpm=Math.max(40,Math.min(220,Math.round(v*10)/10));$('bpm').value=st.bpm;$('bpmShow').textContent=st.bpm;save()};
+$('half').addEventListener('click',()=>{setBpm(st.bpm/2);reharm()});
+$('dbl').addEventListener('click',()=>{setBpm(st.bpm*2);reharm()});
+const shift=k=>{if(!src)return;src.start+=k*beatDur();renderTakes();reharm();say('Ölçü başı '+(k>0?'ileri':'geri')+' alındı.')};
+$('shL').addEventListener('click',()=>shift(-1));
+$('shR').addEventListener('click',()=>shift(1));
 $('bpm').addEventListener('change',()=>{setBpm(+$('bpm').value||90);reharm()});
 $('bpmDn').addEventListener('click',()=>{setBpm(st.bpm-1);reharm()});
 $('bpmUp').addEventListener('click',()=>{setBpm(st.bpm+1);reharm()});
@@ -688,7 +756,7 @@ document.querySelectorAll('[data-vol]').forEach(r=>{
 });
 $('newSolo').addEventListener('click',()=>{st.seed=(st.seed*31+7)%100000;if(!st.on.solo){st.on.solo=true;const cb=document.querySelector('[data-on=solo]');cb.checked=true;cb.closest('.layer').classList.remove('off')}changed();say('Yeni solo yazıldı.')});
 $('click').checked=st.click;$('click').addEventListener('change',()=>{st.click=$('click').checked;save()});
-$('bpm').value=st.bpm;
+$('bpm').value=st.bpm;$('bpmShow').textContent=st.bpm;
 $('lat').value=st.lat??100;$('latV').textContent=(st.lat??100)+' ms';
 $('lat').addEventListener('input',()=>{st.lat=+$('lat').value;$('latV').textContent=st.lat+' ms';save()});
 $('lat').addEventListener('change',()=>{if(src&&src.mic)reharm()});
