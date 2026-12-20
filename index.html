@@ -115,8 +115,23 @@ label.btn input[type=file]{position:absolute;opacity:0;width:1px}
 .layer .seg{margin-top:6px}
 .layer small{display:block;margin-top:4px}
 </style>
+<style>
+.styles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+.sty{text-align:left;background:var(--bg2);border:2px solid var(--line);border-radius:18px;padding:14px;cursor:pointer;min-height:84px}
+.sty b{display:block;font-size:17px}
+.sty span{color:var(--mute);font-size:14px}
+.sty.sel{border-color:var(--acc);background:#3a1424}
+details.adv{margin-top:14px}
+details.adv summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-items:center}
+</style>
 <section class="wrap blk">
   <h2>3 · Eşlik</h2>
+  <div class="styles" id="styles"></div>
+  <div class="panel row" style="margin-top:12px">
+    <label class="chk"><input type="checkbox" id="melOn"> Söylediğim melodiyi de piyano çalsın</label>
+    <span class="lbl" style="margin-left:auto">Eşlik sesi</span><input type="range" id="master" min="0" max="1.5" step="0.01" style="flex:1 1 140px">
+  </div>
+  <details class="adv"><summary>Gelişmiş: enstrümanları tek tek ayarla</summary>
   <div class="layers">
     <div class="layer" data-l="piano"><h3><input type="checkbox" data-on="piano">Piyano</h3>
       <input type="range" min="0" max="1" step="0.01" data-vol="piano" aria-label="Piyano sesi">
@@ -140,6 +155,7 @@ label.btn input[type=file]{position:absolute;opacity:0;width:1px}
       <input type="range" min="0" max="1" step="0.01" data-vol="click" aria-label="Metronom sesi">
       <small>Eşliğin içine tık sesi ekler.</small></div>
   </div>
+  </details>
 </section>
 
 <style>
@@ -420,7 +436,7 @@ function play1(c,bus,e,o){
 }
 async function renderBacking(A,o,sr){
   const len=A.len+3,oc=new OfflineAudioContext(2,Math.ceil(len*sr),sr);
-  const comp=oc.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=3;comp.connect(oc.destination);
+  const comp=oc.createDynamicsCompressor(),mg=oc.createGain();comp.threshold.value=-14;comp.ratio.value=3;mg.gain.value=o.master??1;comp.connect(mg);mg.connect(oc.destination);
   const bus={};
   for(const[k,p]of Object.entries(PAN)){const g=oc.createGain();g.gain.value=o.vol[k];const pn=oc.createStereoPanner();pn.pan.value=p;g.connect(pn);pn.connect(comp);bus[k]=g}
   genEvents(A,o).forEach(e=>play1(oc,bus,e,o));
@@ -450,7 +466,7 @@ const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const SOLF=['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
 const st={bpm:90,bpb:'4',click:false,key:'auto',hr:'1',piano:'block',solf:'1',soloInst:'guitar',soloWhere:'gaps',seed:7,lat:null,
   on:{piano:true,guitar:true,bass:true,solo:false,mel:false,click:false},
-  vol:{piano:.75,guitar:.7,bass:.8,solo:.6,mel:.55,click:.5}};
+  vol:{piano:.75,guitar:.7,bass:.8,solo:.6,mel:.55,click:.5},master:1};
 try{const s=JSON.parse(localStorage.getItem('vokal-studyo2')||'{}');Object.assign(st,s,{on:{...st.on,...s.on},vol:{...st.vol,...s.vol}})}catch(e){}
 const save=()=>{try{localStorage.setItem('vokal-studyo2',JSON.stringify(st))}catch(e){}};
 const nm=pc=>(st.solf==='1'?SOLF:NAMES)[pcOf(pc)];
@@ -760,6 +776,36 @@ $('bpm').value=st.bpm;$('bpmShow').textContent=st.bpm;
 $('lat').value=st.lat??100;$('latV').textContent=(st.lat??100)+' ms';
 $('lat').addEventListener('input',()=>{st.lat=+$('lat').value;$('latV').textContent=st.lat+' ms';save()});
 $('lat').addEventListener('change',()=>{if(src&&src.mic)reharm()});
+
+/* --- hazır eşlik tarzları --- */
+const STYLES=[
+  {n:'Sade piyano',d:'Sadece piyano, akorları basar',on:{piano:1},piano:'block'},
+  {n:'Yumuşak balad',d:'Piyano akorları tek tek çalar, altta bas',on:{piano:1,bass:1},piano:'ballad'},
+  {n:'Akustik gitar',d:'Gitar arpej ve bas',on:{guitar:1,bass:1},piano:'block'},
+  {n:'Piyano + gitar',d:'Piyano akor, gitar arpej, bas',on:{piano:1,guitar:1,bass:1},piano:'block'},
+  {n:'Tam grup',d:'Hepsi, boşluklarda da solo',on:{piano:1,guitar:1,bass:1,solo:1},piano:'ballad'}];
+const LAY=['piano','guitar','bass','solo'];
+function syncAdv(){
+  document.querySelectorAll('[data-on]').forEach(cb=>{cb.checked=!!st.on[cb.dataset.on];cb.closest('.layer').classList.toggle('off',!cb.checked)});
+  document.querySelectorAll('.seg[data-k=piano] button').forEach(b=>b.classList.toggle('sel',b.dataset.v===st.piano));
+  $('melOn').checked=!!st.on.mel;
+}
+function markStyles(){
+  document.querySelectorAll('.sty').forEach((el,i)=>{const p=STYLES[i];el.classList.toggle('sel',LAY.every(k=>!!p.on[k]===!!st.on[k])&&(!p.on.piano||p.piano===st.piano))});
+}
+$('styles').innerHTML=STYLES.map((p,i)=>'<button class="sty" data-i="'+i+'"><b>'+p.n+'</b><span>'+p.d+'</span></button>').join('');
+$('styles').addEventListener('click',e=>{
+  const b=e.target.closest('.sty');if(!b)return;const p=STYLES[+b.dataset.i];
+  LAY.forEach(k=>st.on[k]=!!p.on[k]);st.piano=p.piano;
+  if(p.on.solo)st.soloWhere='gaps';
+  syncAdv();markStyles();changed();say(p.n+' seçildi.'+(A?' ▶ Çal ile dinle.':''));
+});
+document.addEventListener('change',e=>{if(e.target.matches('[data-on]'))markStyles()});
+document.addEventListener('click',e=>{if(e.target.closest('.seg[data-k=piano]'))setTimeout(markStyles)});
+$('melOn').addEventListener('change',()=>{st.on.mel=$('melOn').checked;syncAdv();changed()});
+$('master').value=st.master??1;
+$('master').addEventListener('change',()=>{st.master=+$('master').value;changed()});
+syncAdv();markStyles();
 draw();
 }
 </script>
