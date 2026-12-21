@@ -619,14 +619,21 @@ const beatDur=()=>60/st.bpm,barDur=()=>beatDur()*(+st.bpb);
 let ctx=null,micStream=null,micNode=null;
 let cands=[],takes=[],src=null,A=null,foundKey=null,backing=null,dirty=true,play=null,rec=null,clk=null,nid=1;
 
+const setSession=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}};
 function ensureCtx(){
   if(!ctx){
+    setSession('playback');
     ctx=new(window.AudioContext||window.webkitAudioContext)();
     if(st.lat==null)st.lat=Math.max(0,Math.min(400,Math.round(((ctx.outputLatency||0)+(ctx.baseLatency||0))*1000+40)));
     $('lat').value=st.lat;$('latV').textContent=st.lat+' ms';
     loadPiano(ctx,'').then(p=>{dirty=true;if(!play)say(p?'Akustik piyano yüklendi.':'Akustik piyano sesleri yüklenemedi, internet bağlantını kontrol edip sayfayı yenile.')});
   }
-  if(ctx.state==='suspended')ctx.resume();
+  if(ctx.state!=='running')ctx.resume().catch(()=>{});
+}
+/* iPhone/iPad: ses motoru uyuduysa ya da sessiz moddaysa uyar */
+function checkSound(){
+  const t0=ctx.currentTime;
+  setTimeout(()=>{if(play&&ctx.currentTime-t0<.2){ctx.resume().catch(()=>{});say('Ses gelmiyorsa: telefonun sessiz modunu kapat, sesi aç ve ▶ Çal\'a tekrar bas.')}},700);
 }
 const latOf=tk=>tk.mic&&!tk.free?(st.lat||0)/1000:0;
 
@@ -782,7 +789,7 @@ function startPlay(at,from=0){
 function startRaw(tk){
   ensureCtx();stopPlay();
   const s=ctx.createBufferSource(),T=ctx.currentTime+.05;s.buffer=tk.buf;s.connect(ctx.destination);s.start(T);
-  play={srcs:[s],T,from:0,len:tk.buf.duration,raw:tk};taps=[];$('play').textContent='■ Durdur';loop();
+  play={srcs:[s],T,from:0,len:tk.buf.duration,raw:tk};taps=[];$('play').textContent='■ Durdur';loop();checkSound();
   say('Kayıt çalıyor. Tempoyu ayarlamak için ilk vuruştan başlayıp her vuruşta "Tempoya tıkla"ya bas.');
 }
 function loop(){
@@ -796,7 +803,8 @@ function loop(){
 $('play').addEventListener('click',async()=>{
   if(rec){stopRec();return}
   if(play){stopPlay();return}
-  ensureCtx();if(dirty&&A)await build();startPlay();
+  ensureCtx();try{await ctx.resume()}catch(e){}
+  if(dirty&&A)await build();startPlay();checkSound();
 });
 
 /* --- kayıt --- */
@@ -804,6 +812,7 @@ async function getMic(){
   if(micNode)return true;
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('Bu ekranda mikrofon açılamıyor. Sesini telefonun ses kaydedicisiyle kaydedip "Kayıt yükle" ile ekle.');return false}
   try{
+    setSession('play-and-record');
     micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
     micNode=ctx.createMediaStreamSource(micStream);return true;
   }catch(e){
@@ -837,6 +846,8 @@ function stopRec(){
   if(!rec)return;
   const r=rec;rec=null;clearInterval(clk);clk=null;
   try{micNode.disconnect(r.sp)}catch(e){}r.sp.disconnect();r.z.disconnect();stopPlay();
+  /* mikrofonu kapat: açık kalırsa iPhone sesi kulaklık hoparlörüne verip çok kısar */
+  try{micStream.getTracks().forEach(t=>t.stop())}catch(e){}micStream=null;micNode=null;setSession('playback');
   $('rec1').textContent='● İlk kaydı al';$('rec2').textContent='● Üstüne söyle';$('play').textContent='▶ Çal';
   if(!r.chunks.length){say('Kayıt boş kaldı.');updBtns();return}
   const total=r.chunks.reduce((a,c)=>a+c.d.length,0),buf=ctx.createBuffer(1,total,ctx.sampleRate),data=buf.getChannelData(0);
