@@ -209,16 +209,23 @@ const pcOf=n=>((n%12)+12)%12;
 const mf=m=>440*2**((m-69)/12);
 const QUAL={maj:[0,4,7],min:[0,3,7],'7':[0,4,7,10],maj7:[0,4,7,11],m7:[0,3,7,10],sus2:[0,2,7],sus4:[0,5,7],add9:[0,4,7,2],madd9:[0,3,7,2],dim:[0,3,6],aug:[0,4,8]};
 const SUF={maj:'',min:'m','7':'7',maj7:'maj7',m7:'m7',sus2:'sus2',sus4:'sus4',add9:'add9',madd9:'m(add9)',dim:'°',aug:'+'};
-/* tonlar ve makamlar (piyanoda çalındığı 12 sesli hâliyle). sc: dizi, ch: [karara uzaklık, akor türü, öncelik] */
+/* tonlar ve makamlar, piyanoda (12 ses) çalındığı hâliyle. Koma perdeler en yakın piyano tuşuna yuvarlanır;
+   iki tuş arasında kalanlar için ikisi de dizide (sc) tutulur ki doğru söylenen koma ses yanlış nota sayılmasın.
+   gc: güçlü · ch: [durağa uzaklık, akor, öncelik] · need: makamı ayırt eden perdeler */
 const MODES={
-  maj:{n:'majör',sc:[0,2,4,5,7,9,11],ch:[[0,'maj',.22],[7,'maj',.16],[5,'maj',.15],[9,'min',.06],[2,'min',.04],[4,'min',0]]},
-  min:{n:'minör / Nihavent',sc:[0,2,3,5,7,8,10,11],ch:[[0,'min',.22],[7,'maj',.16],[5,'min',.15],[8,'maj',.08],[3,'maj',.06],[10,'maj',.05]]},
-  hicaz:{n:'Hicaz',sc:[0,1,4,5,7,8,10],ch:[[0,'maj',.24],[1,'maj',.15],[5,'min',.15],[10,'min',.1],[8,'maj',.03]]},
-  kurdi:{n:'Kürdi',sc:[0,1,3,5,7,8,10],ch:[[0,'min',.22],[5,'min',.15],[1,'maj',.14],[10,'min',.1],[8,'maj',.08],[3,'maj',.06]]},
-  ussak:{n:'Uşşak / Hüseyni',sc:[0,2,3,5,7,8,10],ch:[[0,'min',.22],[5,'min',.15],[10,'maj',.12],[8,'maj',.08],[3,'maj',.08],[7,'min',.06]]},
-  rast:{n:'Rast',sc:[0,2,4,5,7,9,10,11],ch:[[0,'maj',.22],[5,'maj',.16],[7,'maj',.14],[10,'maj',.08],[9,'min',.05],[2,'min',.04]]}
+  maj:{n:'majör / Mahur',sc:[0,2,4,5,7,9,11],gc:7,ch:[[0,'maj',.22],[7,'maj',.16],[5,'maj',.15],[9,'min',.06],[2,'min',.04],[4,'min',0]]},
+  min:{n:'Nihavent / Buselik (minör)',sc:[0,2,3,5,7,8,10,11],gc:7,ch:[[0,'min',.22],[7,'maj',.16],[5,'min',.15],[8,'maj',.08],[3,'maj',.06],[10,'maj',.05]]},
+  rast:{n:'Rast',sc:[0,2,3,4,5,7,9,10,11],gc:7,ch:[[0,'maj',.22],[5,'maj',.16],[7,'maj',.15],[10,'maj',.08],[9,'min',.05],[2,'min',.04]]},
+  ussak:{n:'Uşşak / Bayati',sc:[0,2,3,5,7,8,10],gc:5,ch:[[0,'min',.22],[5,'min',.17],[10,'maj',.12],[8,'maj',.08],[3,'maj',.08],[7,'min',.05]]},
+  huseyni:{n:'Hüseyni / Muhayyer',sc:[0,2,3,5,7,9,10],gc:7,need:[9],ch:[[0,'min',.22],[7,'min',.15],[5,'maj',.13],[10,'maj',.1],[3,'maj',.07]]},
+  hicaz:{n:'Hicaz / Hümayun / Uzzal',sc:[0,1,4,5,7,8,9,10],gc:5,need:[1,4],ch:[[0,'maj',.24],[1,'maj',.15],[5,'min',.16],[10,'min',.1],[8,'maj',.03]]},
+  zirgule:{n:'Zirgüleli Hicaz / Hicazkâr',sc:[0,1,4,5,7,8,11],gc:7,need:[1,4,11],ch:[[0,'maj',.24],[1,'maj',.16],[5,'min',.14],[7,'maj',.1]]},
+  kurdi:{n:'Kürdi / Kürdilihicazkâr',sc:[0,1,3,5,7,8,10],gc:5,need:[1],ch:[[0,'min',.22],[5,'min',.16],[1,'maj',.14],[10,'min',.1],[8,'maj',.08],[3,'maj',.06]]},
+  karcigar:{n:'Karcığar',sc:[0,1,2,3,5,6,9,10],gc:5,need:[6],ch:[[0,'min',.22],[5,'maj',.15],[10,'maj',.1],[3,'min',.08]]},
+  saba:{n:'Saba',sc:[0,1,2,3,4,7,8,10],gc:3,need:[3,4],ch:[[0,'min',.2],[3,'maj',.15],[8,'maj',.12],[1,'min',.1],[7,'min',.06]]},
+  suzinak:{n:'Suzinak',sc:[0,2,3,4,5,7,8,11],gc:7,need:[8,11],ch:[[0,'maj',.22],[7,'maj',.16],[5,'min',.15]]}
 };
-const MODE_P={maj:.045,min:.04,hicaz:0,kurdi:0,ussak:0,rast:0};
+const MODE_P={maj:.045,min:.04,rast:.01,ussak:.02,huseyni:.01,hicaz:.02,zirgule:-.01,kurdi:.01,karcigar:-.01,saba:-.01,suzinak:-.01};
 const TR={'1>0':.1,'5>1':.04,'10>1':.04,'10>0':.05,'8>1':.03,'7>0':.1,'5>7':.06,'2>7':.06,'0>5':.03,'0>7':.03,'9>5':.04,'9>2':.04,'0>9':.03,'5>0':.04,'8>7':.05,'10>0':.04,'3>8':.03,'8>10':.04};
 const PMAJ=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88];
 const PMIN=[6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
@@ -279,10 +286,10 @@ function findKeys(notes){
   if(!tot)return[{tonic:0,q:'maj',s:0}];
   const all=[];
   for(let t=0;t<12;t++)for(const q in MODES){
-    if((q==='hicaz'||q==='kurdi')&&h[(t+1)%12]<.05*tot)continue;
+    const M=MODES[q];if(M.need&&M.need.some(x=>h[(t+x)%12]<.04*tot))continue;
     const sc=MODES[q].sc.map(x=>(x+t)%12);let s=0;
     h.forEach((v,pc)=>s+=sc.includes(pc)?v:-1.2*v);
-    s=s/tot+.25*fin[t]/ft+.08*h[t]/tot+.04*h[(t+7)%12]/tot+MODE_P[q];
+    s=s/tot+.25*fin[t]/ft+.08*h[t]/tot+.05*h[(t+M.gc)%12]/tot+MODE_P[q];
     if(q==='min'&&h[(t+11)%12]<=.25*h[(t+10)%12])s-=.05;
     all.push({tonic:t,q,s});
   }
@@ -607,8 +614,8 @@ const st={listen:'all',bpm:90,bpb:'4',click:false,key:'auto',hr:'0.5',piano:'pia
 try{const s=JSON.parse(localStorage.getItem('vokal-studyo3')||'{}');Object.assign(st,s,{on:{...st.on,...s.on},vol:{...st.vol,...s.vol}})}catch(e){}
 const save=()=>{try{localStorage.setItem('vokal-studyo3',JSON.stringify(st))}catch(e){}};
 const NAMES_F=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'],SOLF_F=['Do','Re♭','Re','Mi♭','Mi','Fa','Sol♭','Sol','La♭','La','Si♭','Si'];
-const FLAT={hicaz:[1,8,10],kurdi:[1,3,8,10],ussak:[1,3,8,10],min:[1,3,8,10],rast:[10],maj:[]};
-const nm=pc=>{pc=pcOf(pc);let f=false;if(typeof A!=='undefined'&&A){const k=A.key,r=(pc-k.tonic+12)%12;f=k.q==='maj'?[5,10,3,8,1].includes(k.tonic):FLAT[k.q].includes(r)}return(f?(st.solf==='1'?SOLF_F:NAMES_F):(st.solf==='1'?SOLF:NAMES))[pc]};
+const FLAT={hicaz:[1,8,10],zirgule:[1,8],kurdi:[1,3,8,10],ussak:[1,3,8,10],huseyni:[1,3,10],min:[1,3,8,10],karcigar:[1,3,6,10],saba:[1,3,4,8,10],suzinak:[3,8],rast:[3,10],maj:[]};
+const nm=pc=>{pc=pcOf(pc);let f=false;if(typeof A!=='undefined'&&A){const k=A.key,r=(pc-k.tonic+12)%12;f=k.q==='maj'?[5,10,3,8,1].includes(k.tonic):(FLAT[k.q]||[]).includes(r)}return(f?(st.solf==='1'?SOLF_F:NAMES_F):(st.solf==='1'?SOLF:NAMES))[pc]};
 const cName=c=>nm(c.root)+(SUF[c.q]??'')+(c.bass!=null&&c.bass!==c.root?'/'+nm(c.bass):'');
 const cVal=c=>c.root+'-'+c.q+'-'+(c.bass??'');
 const kName=k=>nm(k.tonic)+' '+MODES[k.q].n;
@@ -712,7 +719,7 @@ $('aiBtn').addEventListener('click',async()=>{
   'The melody was transcribed automatically from a phone recording, so a few notes may be off by a semitone or an octave. Times are seconds from the start; the singer does NOT follow a metronome, so place chord changes at the actual note times.\n'+
   'Melody as [start_seconds, duration_seconds, note]:\n'+JSON.stringify(mel)+'\n'+
   'Song length: '+A.len.toFixed(1)+' s. Our detector suggests these keys, most likely first: '+kc+'.\n'+
-  'Tasks:\n1) Decide the key/mode: major, minor, or a Turkish makam (Hicaz, Kürdi, Uşşak, Rast) as played on a 12-tone piano. Use your ear: phrase endings (karar) and characteristic notes matter.\n'+
+  'Tasks:\n1) Decide the key/mode: Western major/minor or a Turkish makam, as played on a 12-tone piano (koma notes round to the nearest key). Judge it like a Turkish musician: the durak (final note of phrases and of the song), the güçlü (the note phrases rest on halfway), the characteristic intervals and the seyir. Reference, intervals from the durak in semitones: Rast 0 2 4(segâh, slightly flat) 5 7 9 11/10, güçlü 5th; Uşşak/Bayati 0 2(koma flat) 3 5 7 8 10, güçlü 4th (neva); Hüseyni/Muhayyer 0 2(koma) 3 5 7 9 10, güçlü 5th; Hicaz/Hümayun/Uzzal 0 1 4 5 7 8/9 10, güçlü 4th; Zirgüleli Hicaz/Hicazkâr 0 1 4 5 7 8 11; Kürdi/Kürdilihicazkâr 0 1 3 5 7 8 10, güçlü 4th; Nihavent/Buselik 0 2 3 5 7 8 10/11, güçlü 5th; Karcığar 0 2(koma) 3 5 6 9 10, güçlü 4th; Saba 0 2(koma) 3 4 7 8 10, güçlü 3rd; Suzinak 0 2 4 5 7 8 11. Hüzzam and Segâh rest on a koma note: pick the closest piano reading and say so in the key name. Turkish pop pianists harmonize makams with chords from the makam scale, e.g. La Hicaz: A, Bb, Dm, Gm (A7 to Dm); La Kürdi: Am, Bb, Dm, Gm, F, C; La Uşşak: Am, Dm, G, F, C (no E major); La Hüseyni: Am, Em, D, G, C; La Karcığar: Am, D, G, Cm; La Saba: Am, C, F, Bbm. Our detector guesses can be wrong; trust the melody.\n'+
   '2) Write the chord progression a skilled pianist would play. Change chords at phrase starts or on strong/long melody notes, usually every 1.5–4 s, never faster than every 1 s. Every chord must support the melody notes sung while it lasts. Mostly diatonic; colour chords (add9, sus2, sus4, maj7, m7) and slash basses are welcome when they make it more emotional. Strong cadences at phrase ends.\n'+
   '3) Add 0–8 short right-hand fills of 2–4 notes, only where the singer is silent for at least 1.2 s, in octave 4–5, in key.\n'+
   'Return ONLY JSON: {"key":"D major","chords":[{"t":0,"root":"D","type":"maj","bass":null}],"fills":[{"t":12.3,"notes":["A5","F#5","D5"],"step":0.35}]}\n'+
@@ -726,7 +733,7 @@ $('aiBtn').addEventListener('click',async()=>{
     const segs=ch.map((c,i)=>{const g={t0:Math.max(0,c.t),t1:i+1<ch.length?ch[i+1].t:A.len,c:{root:c.root,q:c.q}};if(c.bass!=null&&c.bass!==c.root)g.c.bass=c.bass;return g}).filter(g=>g.t1-g.t0>.2);
     const fills=(r.fills||[]).map(f=>({t:+f.t,step:Math.min(.8,Math.max(.15,+f.step||.35)),notes:(f.notes||[]).map(midiFrom).filter(m=>m!=null&&m>=48&&m<=96).slice(0,4)})).filter(f=>isFinite(f.t)&&f.notes.length);
     const km=String(r.key||'').toLowerCase(),kt=pcFrom(r.key);
-    if(kt!=null){const q=/hicaz/.test(km)?'hicaz':/k[uü]rdi/.test(km)?'kurdi':/u[sş]{1,2}ak|h[uü]seyni/.test(km)?'ussak':/rast/.test(km)?'rast':/min|minör/.test(km)?'min':'maj';A.key={tonic:kt,q}}
+    if(kt!=null){const q=/zirg|hicazk/.test(km)?'zirgule':/hicaz|h[uü]may|uzzal/.test(km)?'hicaz':/k[uü]rdi/.test(km)?'kurdi':/h[uü]seyn|muhayy/.test(km)?'huseyni':/u[sş]{1,2}ak|bayat/.test(km)?'ussak':/karc/.test(km)?'karcigar':/saba/.test(km)?'saba':/s[uü]zinak/.test(km)?'suzinak':/rast/.test(km)?'rast':/nihavent|buselik|min/.test(km)?'min':'maj';A.key={tonic:kt,q}}
     A.segs=segs;A.fills=fills;A.ai=true;
     changed();renderChords();draw();
     say('Yapay zekâ '+segs.length+' akor ve '+fills.length+' geçiş yazdı ('+kName(A.key)+'). ▶ Çal ile dinle.');
