@@ -67,7 +67,7 @@ label.btn input[type=file]{position:absolute;opacity:0;width:1px}
     </div>
     <div class="row" style="margin-top:12px">
       <button class="btn rec" id="rec1">● İlk kaydı al</button>
-      <label class="btn">Kayıt yükle<input type="file" id="file" accept="audio/*"></label>
+      <label class="btn">Kayıt yükle<input type="file" id="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf,.mp4,.mov,.ogg,.opus,.webm,.flac,.3gp,.amr"></label>
       <button class="btn" id="reset">Baştan başla</button>
     </div>
     <small style="display:block;margin-top:10px">Metronom gerekmez: "İlk kaydı al"a bas ve kendi temponda serbestçe söyle. Bitince tempoyu ve ölçüleri kaydından kendisi bulur. Tempo tutmazsa 2. bölümdeki düğmelerle düzeltebilirsin. Telefonda kaydettiğin bir ses kaydını da yükleyebilirsin.</small>
@@ -795,7 +795,7 @@ $('file').addEventListener('change',async e=>{
     takes.push(tk);renderTakes();
     if(!src)await analyze(tk);else say(tk.name+' eklendi.');
     updBtns();
-  }catch(err){say('Bu dosya açılamadı. MP3, WAV ya da M4A dene.')}
+  }catch(err){say('Bu dosya açılamadı ('+(f.name.split('.').pop()||'?')+'). M4A, MP3 ya da WAV dene. Ses Kayıtları uygulamasındaki kaydı önce Paylaş → Dosyalar\'a Kaydet ile kaydet.')}
 });
 
 /* --- kayıt listesi --- */
