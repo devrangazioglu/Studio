@@ -193,6 +193,7 @@ details.adv summary{cursor:pointer;color:var(--mute);min-height:44px;display:fle
 
 <div class="bar"><div class="wrap">
   <button class="btn main" id="play">▶ Çal</button>
+  <span class="seg" data-k="listen"><button data-v="all">Sesimle</button><button data-v="piano">Sadece piyano</button></span>
   <button class="btn rec" id="rec2" disabled>● Üstüne söyle</button>
   <span id="time">0:00</span>
   <span id="status">Hazır. Önce ilk kaydını al ya da yükle.</span>
@@ -594,7 +595,7 @@ function wav(buf){
 const $=id=>document.getElementById(id);
 const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const SOLF=['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
-const st={bpm:90,bpb:'4',click:false,key:'auto',hr:'0.5',piano:'pianist',solf:'1',soloInst:'guitar',soloWhere:'gaps',seed:7,lat:null,
+const st={listen:'all',bpm:90,bpb:'4',click:false,key:'auto',hr:'0.5',piano:'pianist',solf:'1',soloInst:'guitar',soloWhere:'gaps',seed:7,lat:null,
   on:{piano:true,guitar:false,bass:false,solo:false,mel:false,click:false},
   vol:{piano:.75,guitar:.7,bass:.8,solo:.6,mel:.55,click:.5},master:1};
 try{const s=JSON.parse(localStorage.getItem('vokal-studyo3')||'{}');Object.assign(st,s,{on:{...st.on,...s.on},vol:{...st.vol,...s.vol}})}catch(e){}
@@ -722,7 +723,7 @@ function startPlay(at,from=0){
   ensureCtx();stopPlay();
   const T=at||ctx.currentTime+.08,srcs=[];let len=A?A.len+1:0;
   if(backing){const s=ctx.createBufferSource();s.buffer=backing;s.connect(ctx.destination);s.start(T,from);srcs.push(s)}
-  takes.forEach(tk=>{
+  if(st.listen!=='piano'||!backing)takes.forEach(tk=>{
     if(tk.mute)return;
     const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=tk.buf;g.gain.value=tk.vol;s.connect(g);g.connect(ctx.destination);
     const off=tk.start+latOf(tk)+from;if(off>=0)s.start(T,off);else s.start(T-off);
@@ -905,6 +906,7 @@ document.querySelectorAll('.seg[data-k]').forEach(seg=>{
   const k=seg.dataset.k,mark=()=>seg.querySelectorAll('button').forEach(b=>b.classList.toggle('sel',b.dataset.v===String(st[k])));
   seg.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;st[k]=b.dataset.v;mark();save();
+    if(k==='listen'){if(play&&!play.raw&&!rec){const pos=ctx.currentTime-play.T+play.from;startPlay(null,Math.max(0,pos))}say(st.listen==='piano'?'Sadece piyano çalacak.':'Piyano senin sesinle birlikte çalacak.');return}
     if(k==='bpb'||k==='hr'||k==='piano')reharm();
     else if(k==='solf'){renderChords();draw()}
     else changed();
