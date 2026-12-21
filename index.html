@@ -101,6 +101,10 @@ label.btn input[type=file]{position:absolute;opacity:0;width:1px}
       <button class="btn" id="shR" aria-label="Ölçü başını bir vuruş ileri al">1 vuruş ▶</button>
     </div>
     <div class="mute" id="keyInfo" style="margin-top:8px">Kayıt alınca bulunan ton ve akorlar burada çıkar. Beğenmediğin akoru kutusundan değiştir.</div>
+    <div class="row" id="aiRow" style="margin-top:10px;display:none">
+      <button class="btn main" id="aiBtn">✦ Yapay zekâ ile düzenle</button>
+      <small id="aiInfo">Melodini Claude'a gönderir; tonu belirleyip bir piyanist gibi akorları ve geçişleri yazar.</small>
+    </div>
     <div class="row" id="keyCands" style="margin-top:10px"></div>
     <div class="chords" id="chords"></div>
   </div>
@@ -203,7 +207,8 @@ details.adv summary{cursor:pointer;color:var(--mute);min-height:44px;display:fle
 /* ===== çekirdek: analiz, akor, eşlik üretimi, ses ===== */
 const pcOf=n=>((n%12)+12)%12;
 const mf=m=>440*2**((m-69)/12);
-const QUAL={maj:[0,4,7],min:[0,3,7]};
+const QUAL={maj:[0,4,7],min:[0,3,7],'7':[0,4,7,10],maj7:[0,4,7,11],m7:[0,3,7,10],sus2:[0,2,7],sus4:[0,5,7],add9:[0,4,7,2],madd9:[0,3,7,2],dim:[0,3,6],aug:[0,4,8]};
+const SUF={maj:'',min:'m','7':'7',maj7:'maj7',m7:'m7',sus2:'sus2',sus4:'sus4',add9:'add9',madd9:'m(add9)',dim:'°',aug:'+'};
 /* tonlar ve makamlar (piyanoda çalındığı 12 sesli hâliyle). sc: dizi, ch: [karara uzaklık, akor türü, öncelik] */
 const MODES={
   maj:{n:'majör',sc:[0,2,4,5,7,9,11],ch:[[0,'maj',.22],[7,'maj',.16],[5,'maj',.15],[9,'min',.06],[2,'min',.04],[4,'min',0]]},
@@ -299,7 +304,7 @@ function freeSegs(notes,len){
   return out;
 }
 function mergeSame(segs){
-  const out=[];segs.forEach(g=>{const p=out[out.length-1];if(p&&p.c.root===g.c.root&&p.c.q===g.c.q)p.t1=g.t1;else out.push({...g})});return out;
+  const out=[];segs.forEach(g=>{const p=out[out.length-1];if(p&&p.c.root===g.c.root&&p.c.q===g.c.q&&p.c.bass===g.c.bass)p.t1=g.t1;else out.push({...g})});return out;
 }
 function harmonizeB(notes,key,B){
   const nSeg=B.length,segLen=0;
@@ -375,20 +380,21 @@ function genEvents(A,o){
   if(A.free&&o.on.piano){
     /* duygusal: çoğunlukla akor. sol el bas oktavı, sağ el orta bölgede akor, pedallı */
     A.segs.forEach(g=>{
-      const c=g.c,dy=dyn(g),pcs=chordPcs(c),r=place(c.root,36),low=r-12>=31?r-12:r,end=g.t1+.05,L=g.t1-g.t0;
-      const rh=pcs.map(pc=>place(pc,57)).sort((a,b)=>a-b);if(rh[0]+12<=74)rh.push(rh[0]+12);
+      const c=g.c,dy=dyn(g),pcs=chordPcs(c),r=place(c.bass??c.root,36),low=r-12>=31?r-12:r,end=g.t1+.05,L=g.t1-g.t0;
+      const rh=pcs.map(pc=>place(pc,57)).sort((a,b)=>a-b);if(rh.length<4&&rh[0]+12<=74)rh.push(rh[0]+12);
       add('piano',g.t0,low,end-g.t0,.46*dy);add('piano',g.t0+.03,low+12,end-g.t0-.03,.32*dy);
       rh.forEach((m,k)=>{const tt=g.t0+.06+k*.035;add('piano',tt,m,end-tt,(.44+(k===rh.length-1?.04:0))*dy)});
       const n=Math.max(1,Math.round(L/2.2));
       for(let i=1;i<n;i++){
         const tt=g.t0+i*L/n;
-        add('piano',tt,r+7,end-tt,.26*dy);
+        add('piano',tt,place((c.root+7)%12,43),end-tt,.26*dy);
         rh.forEach((m,k)=>add('piano',tt+.05+k*.03,m,end-tt-.05,.28*dy));
       }
     });
     /* arada melodi: sen susunca son cümlenin son notalarını yumuşakça yankılar */
     const ns=A.notes.filter(n=>n.e>0&&n.e-n.s>=.1);
-    if(ns.length){
+    if(A.fills)A.fills.forEach(f=>f.notes.forEach((m,k)=>{const tt=f.t+k*f.step,g=segAt(tt);add('piano',tt,m,Math.max(.3,g.t1+.05-tt),(.32-k*.015)*dyn(g))}));
+    else if(ns.length){
       const md=ns.map(n=>n.m).sort((a,b)=>a-b)[ns.length>>1];let sh=0;while(md+sh<67)sh+=12;while(md+sh>79)sh-=12;
       ns.forEach((n,i)=>{
         const nx=ns[i+1],gapEnd=nx?nx.s:A.len-.5;if(gapEnd-n.e<1.6)return;
@@ -603,7 +609,8 @@ const save=()=>{try{localStorage.setItem('vokal-studyo3',JSON.stringify(st))}cat
 const NAMES_F=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'],SOLF_F=['Do','Re♭','Re','Mi♭','Mi','Fa','Sol♭','Sol','La♭','La','Si♭','Si'];
 const FLAT={hicaz:[1,8,10],kurdi:[1,3,8,10],ussak:[1,3,8,10],min:[1,3,8,10],rast:[10],maj:[]};
 const nm=pc=>{pc=pcOf(pc);let f=false;if(typeof A!=='undefined'&&A){const k=A.key,r=(pc-k.tonic+12)%12;f=k.q==='maj'?[5,10,3,8,1].includes(k.tonic):FLAT[k.q].includes(r)}return(f?(st.solf==='1'?SOLF_F:NAMES_F):(st.solf==='1'?SOLF:NAMES))[pc]};
-const cName=c=>nm(c.root)+(c.q==='min'?'m':'');
+const cName=c=>nm(c.root)+(SUF[c.q]??'')+(c.bass!=null&&c.bass!==c.root?'/'+nm(c.bass):'');
+const cVal=c=>c.root+'-'+c.q+'-'+(c.bass??'');
 const kName=k=>nm(k.tonic)+' '+MODES[k.q].n;
 const say=t=>{$('status').textContent=t};
 const fmt=t=>{t=Math.max(0,t);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')};
@@ -657,7 +664,7 @@ const isFree=()=>st.on.piano&&st.piano==='pianist'&&!st.on.guitar&&!st.on.bass&&
 function chordOpts(){
   const k=A.key,dia=MODES[k.q].ch.map(([o,q])=>({root:(k.tonic+o)%12,q}));
   const all=[];for(const q of['maj','min'])for(let r=0;r<12;r++)all.push({root:r,q});
-  const opt=c=>'<option value="'+c.root+'-'+c.q+'">'+cName(c)+'</option>';
+  const opt=c=>'<option value="'+cVal(c)+'">'+cName(c)+'</option>';
   return '<optgroup label="Tona uyanlar">'+dia.map(opt).join('')+'</optgroup><optgroup label="Hepsi">'+all.map(opt).join('')+'</optgroup>';
 }
 function renderChords(){
@@ -673,12 +680,52 @@ function renderChords(){
     const lab=A.free?(i+1)+'. akor · '+fmt(s.t0):(hr===2?'Ölçü '+b+'–'+(b+1):'Ölçü '+b+half);
     return '<div class="cc" data-i="'+i+'"><span>'+lab+'</span><select data-i="'+i+'" aria-label="Akor">'+o+'</select></div>';
   }).join('');
-  box.querySelectorAll('select').forEach(sel=>{const c=A.segs[+sel.dataset.i].c;sel.value=c.root+'-'+c.q});
+  box.querySelectorAll('select').forEach(sel=>{const c=A.segs[+sel.dataset.i].c;sel.value=cVal(c);if(sel.value!==cVal(c)){const o=document.createElement('option');o.value=cVal(c);o.textContent=cName(c);sel.prepend(o);sel.value=cVal(c)}});
 }
 $('keyCands').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.key=b.dataset.k;$('key').value=st.key;save();reharm();say('Ton: '+(st.key==='auto'?'otomatik':kName(A.key))+'. ▶ Çal ile dinle.')});
 $('chords').addEventListener('change',e=>{
   const i=+e.target.dataset.i;if(!A||isNaN(i))return;
-  const[r,q]=e.target.value.split('-');A.segs[i].c={root:+r,q};changed();draw();
+  const[r,q,b]=e.target.value.split('-');A.segs[i].c={root:+r,q};if(b!==''&&b!=null)A.segs[i].c.bass=+b;changed();draw();
+});
+
+/* --- yapay zekâ ile düzenleme --- */
+const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const nn=m=>NN[pcOf(m)]+(Math.floor(m/12)-1);
+const pcFrom=x=>{if(typeof x!=='string')return null;const m=x.trim().replace('♯','#').replace('♭','b').match(/^([A-Ga-g])([#b]?)/);if(!m)return null;let p={c:0,d:2,e:4,f:5,g:7,a:9,b:11}[m[1].toLowerCase()];if(m[2]==='#')p++;if(m[2]==='b')p--;return pcOf(p)};
+const midiFrom=x=>{const p=pcFrom(x),o=String(x).match(/(-?\d+)\s*$/);return p==null||!o?null:p+12*(+o[1]+1)};
+let sampleFn=null;
+if(window.claude&&window.claude.use)window.claude.use('sample').then(f=>{sampleFn=f;if(f)$('aiRow').style.display=''}).catch(()=>{});
+$('aiBtn').addEventListener('click',async()=>{
+  if(!sampleFn||!A){say('Önce bir kayıt yükle.');return}
+  const ns=A.notes.filter(n=>n.e>0&&n.e-n.s>=.12);if(ns.length<4){say('Kayıtta yeterli nota yok.');return}
+  if(!isFree()){const i=0;STYLES[i]&&$('styles').querySelector('.sty[data-i="0"]').click()}
+  const mel=ns.map(n=>[+n.s.toFixed(2),+(n.e-n.s).toFixed(2),nn(n.m)]);
+  const kc=(cands.length?cands:[A.key]).map(k=>NN[k.tonic]+' '+MODES[k.q].n).join(', ');
+  const prompt='You are an expert pianist arranging an emotional, sparse solo-piano accompaniment (Turkish pop / ballad feel) under a sung melody.\n'+
+  'The melody was transcribed automatically from a phone recording, so a few notes may be off by a semitone or an octave. Times are seconds from the start; the singer does NOT follow a metronome, so place chord changes at the actual note times.\n'+
+  'Melody as [start_seconds, duration_seconds, note]:\n'+JSON.stringify(mel)+'\n'+
+  'Song length: '+A.len.toFixed(1)+' s. Our detector suggests these keys, most likely first: '+kc+'.\n'+
+  'Tasks:\n1) Decide the key/mode: major, minor, or a Turkish makam (Hicaz, Kürdi, Uşşak, Rast) as played on a 12-tone piano. Use your ear: phrase endings (karar) and characteristic notes matter.\n'+
+  '2) Write the chord progression a skilled pianist would play. Change chords at phrase starts or on strong/long melody notes, usually every 1.5–4 s, never faster than every 1 s. Every chord must support the melody notes sung while it lasts. Mostly diatonic; colour chords (add9, sus2, sus4, maj7, m7) and slash basses are welcome when they make it more emotional. Strong cadences at phrase ends.\n'+
+  '3) Add 0–8 short right-hand fills of 2–4 notes, only where the singer is silent for at least 1.2 s, in octave 4–5, in key.\n'+
+  'Return ONLY JSON: {"key":"D major","chords":[{"t":0,"root":"D","type":"maj","bass":null}],"fills":[{"t":12.3,"notes":["A5","F#5","D5"],"step":0.35}]}\n'+
+  'type is one of: maj, min, 7, maj7, m7, sus2, sus4, add9, madd9, dim, aug. root and bass use sharps (C C# D D# E F F# G G# A A# B); bass is null unless it differs from the root. The first chord starts at t=0. Chords must be in time order.';
+  const btn=$('aiBtn');btn.disabled=true;btn.textContent='✦ Düzenleniyor…';say('Yapay zekâ melodini dinliyor ve akorları yazıyor, 20-40 saniye sürebilir…');
+  try{
+    const r=await sampleFn.json(prompt,{modelTier:'complex'});
+    const ch=(r&&Array.isArray(r.chords)?r.chords:[]).map(c=>({t:+c.t,root:pcFrom(c.root),q:QUAL[c.type]?c.type:(/m/.test(c.type||'')?'min':'maj'),bass:pcFrom(c.bass)})).filter(c=>c.root!=null&&isFinite(c.t)).sort((a,b)=>a.t-b.t);
+    if(!ch.length)throw new Error('akor gelmedi');
+    ch[0].t=0;
+    const segs=ch.map((c,i)=>{const g={t0:Math.max(0,c.t),t1:i+1<ch.length?ch[i+1].t:A.len,c:{root:c.root,q:c.q}};if(c.bass!=null&&c.bass!==c.root)g.c.bass=c.bass;return g}).filter(g=>g.t1-g.t0>.2);
+    const fills=(r.fills||[]).map(f=>({t:+f.t,step:Math.min(.8,Math.max(.15,+f.step||.35)),notes:(f.notes||[]).map(midiFrom).filter(m=>m!=null&&m>=48&&m<=96).slice(0,4)})).filter(f=>isFinite(f.t)&&f.notes.length);
+    const km=String(r.key||'').toLowerCase(),kt=pcFrom(r.key);
+    if(kt!=null){const q=/hicaz/.test(km)?'hicaz':/k[uü]rdi/.test(km)?'kurdi':/u[sş]{1,2}ak|h[uü]seyni/.test(km)?'ussak':/rast/.test(km)?'rast':/min|minör/.test(km)?'min':'maj';A.key={tonic:kt,q}}
+    A.segs=segs;A.fills=fills;A.ai=true;
+    changed();renderChords();draw();
+    say('Yapay zekâ '+segs.length+' akor ve '+fills.length+' geçiş yazdı ('+kName(A.key)+'). ▶ Çal ile dinle.');
+  }catch(e){
+    say(e&&e.code==='rate_limited'?'Yapay zekâ şu an meşgul, biraz sonra tekrar dene.':e&&e.code==='not_granted'?'Yapay zekâ izni verilmedi.':'Yapay zekâ düzenlemesi olmadı, tekrar dene.');
+  }finally{btn.disabled=false;btn.textContent='✦ Yapay zekâ ile düzenle'}
 });
 
 /* --- nota rulosu --- */
